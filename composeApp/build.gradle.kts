@@ -703,7 +703,8 @@ val linuxPlayerBridgeJavaHome = providers.systemProperty("java.home").get()
 val linuxPlayerBridgeSourceFile = linuxPlayerBridgeSource.asFile
 val linuxPlayerBridgeOutputFile = linuxPlayerBridgeOutput.get().asFile
 // Keep the distributed bridge compatible with x86-64 CPUs without AVX.
-val linuxPlayerBridgeCpuFlags = if (isLinuxHost && normalizedLinuxArch(System.getProperty("os.arch")) == "x86_64") {
+val linuxHostArch = normalizedLinuxArch(System.getProperty("os.arch"))
+val linuxPlayerBridgeCpuFlags = if (isLinuxHost && linuxHostArch == "x86_64") {
     "-march=x86-64 -mtune=generic"
 } else {
     ""
@@ -989,8 +990,12 @@ tasks.withType<Jar>().configureEach {
         from(linuxPlayerBridgeOutput) {
             into("native/linux")
         }
-        from(layout.projectDirectory.file("src/desktopMain/native/linux/engine/libnuvio_engine.so")) {
-            into("native/linux")
+        // The prebuilt P2P engine is x86_64-only; other CPUs ship without it and
+        // DesktopEngineLibrary reports P2P streaming as unavailable.
+        if (linuxHostArch == "x86_64") {
+            from(layout.projectDirectory.file("src/desktopMain/native/linux/engine/libnuvio_engine.so")) {
+                into("native/linux")
+            }
         }
     }
 }
@@ -1085,6 +1090,10 @@ val downloadAudioSyncRuntime = tasks.register<DownloadAudioSyncRuntimeTask>("dow
 val sherpaOnnxDesktopJars = buildMap {
     put("sherpa-onnx-jvm-$sherpaOnnxVersion.jar", "77b7b047fade4eadada96b568eb92615049aaf1dc317c7244e46c1ea38b9a63b")
     when {
+        isLinuxHost && linuxHostArch == "aarch64" -> put(
+            "sherpa-onnx-native-lib-linux-aarch64-$sherpaOnnxVersion.jar",
+            "5123d2e48ae1a7ce82ba89ce153906c651bf418a63db2f7dff82265e6d49c104",
+        )
         isLinuxHost -> put(
             "sherpa-onnx-native-lib-linux-x64-$sherpaOnnxVersion.jar",
             "30c93b59381113f9c20aedbbf9fc1ad399158f6bc03dddc0f8934a6e28e069ba",
@@ -1573,7 +1582,7 @@ fun normalizedLinuxArch(value: String): String =
         else -> value.lowercase()
     }
 
-val linuxAppImageArch = normalizedLinuxArch(System.getProperty("os.arch"))
+val linuxAppImageArch = linuxHostArch
 
 fun findExecutableOnPath(name: String): File? =
     System.getenv("PATH")

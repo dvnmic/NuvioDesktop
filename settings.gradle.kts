@@ -32,11 +32,19 @@ dependencyResolutionManagement {
     }
 }
 
+// -Pnuvio.desktopOnly=true skips the Android app modules, which need an Android SDK
+// just to configure (e.g. building the desktop app on a Raspberry Pi).
+val desktopOnly = providers.gradleProperty("nuvio.desktopOnly").orNull.toBoolean()
+
 include(":composeApp")
-include(":androidApp")
+if (!desktopOnly) {
+    include(":androidApp")
+}
 include(":desktopSentry")
 if (!System.getProperty("os.name").contains("win", ignoreCase = true)) {
     include(":composeMediaPlayer")
     project(":composeMediaPlayer").projectDir = file("vendor/compose-media-player/mediaplayer")
 }
-include(":baselineprofile")
+if (!desktopOnly) {
+    include(":baselineprofile")
+}

@@ -11,6 +11,10 @@ class LinuxUpdateInstallTest {
 
     // The asset names of a real release, in the order the GitHub API returns them.
     private val releaseAssets = listOf(
+        asset("Nuvio-Linux-aarch64-0.1.22-alpha.AppImage"),
+        asset("Nuvio-Linux-aarch64-0.1.22-alpha.AppImage.zsync"),
+        asset("Nuvio-Linux-aarch64-0.1.22-alpha.deb"),
+        asset("Nuvio-Linux-aarch64-0.1.22-alpha.rpm"),
         asset("Nuvio-Linux-x86_64-0.1.22-alpha.AppImage"),
         asset("Nuvio-Linux-x86_64-0.1.22-alpha.AppImage.zsync"),
         asset("Nuvio-Linux-x86_64-0.1.22-alpha.deb"),
@@ -42,6 +46,22 @@ class LinuxUpdateInstallTest {
         assertEquals(
             "Nuvio-Linux-x86_64-0.1.22-alpha.AppImage",
             selectFor(LinuxInstallMethod.APP_IMAGE)?.name,
+        )
+    }
+
+    @Test
+    fun `arm64 installs are offered the aarch64 assets`() {
+        assertEquals(
+            "Nuvio-Linux-aarch64-0.1.22-alpha.deb",
+            selectFor(LinuxInstallMethod.DEB, Arm64Fragments)?.name,
+        )
+        assertEquals(
+            "Nuvio-Linux-aarch64-0.1.22-alpha.rpm",
+            selectFor(LinuxInstallMethod.RPM, Arm64Fragments)?.name,
+        )
+        assertEquals(
+            "Nuvio-Linux-aarch64-0.1.22-alpha.AppImage",
+            selectFor(LinuxInstallMethod.APP_IMAGE, Arm64Fragments)?.name,
         )
     }
 
@@ -224,15 +244,24 @@ class LinuxUpdateInstallTest {
         assertFalse(script.contains("Ar'jun"))
     }
 
-    private fun selectFor(method: LinuxInstallMethod): AppUpdateAssetCandidate? =
+    private fun selectFor(
+        method: LinuxInstallMethod,
+        archFragments: List<String> = X64Fragments,
+    ): AppUpdateAssetCandidate? =
         selectBestUpdateAsset(
             assets = releaseAssets,
             selector = AppUpdateAssetSelector(
                 fileExtensions = linuxUpdateFileExtensions(method),
-                preferredNameFragments = listOf("x64", "x86_64", "amd64", "linux"),
+                preferredNameFragments = archFragments + listOf("linux"),
                 fallbackNameFragments = listOf("universal", "all"),
             ),
         )
+
+    // Mirrors desktopArchitectureFragments() for each host CPU.
+    private companion object {
+        val X64Fragments = listOf("x64", "x86_64", "amd64")
+        val Arm64Fragments = listOf("arm64", "aarch64")
+    }
 
     private fun asset(name: String): AppUpdateAssetCandidate =
         AppUpdateAssetCandidate(
