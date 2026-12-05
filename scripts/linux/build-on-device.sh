@@ -67,24 +67,39 @@ if [[ ! -f local.properties ]]; then
     : > local.properties
 fi
 
-# The repository defaults ask for a 12 GB Gradle heap and an 8 GB Kotlin daemon.
-# Scale both to this machine so the build is not killed for running out of memory.
+# The repository defaults ask for a 12 GB Gradle heap plus a separate 8 GB Kotlin
+# daemon. On a small machine, compile Kotlin inside the single Gradle JVM instead and
+# size that heap from RAM + swap; compiling composeApp needs about 4 GB of heap.
 mem_mb="$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)"
-gradle_heap_mb=$(( mem_mb * 35 / 100 ))
-kotlin_heap_mb=$(( mem_mb * 30 / 100 ))
-(( gradle_heap_mb > 12288 )) && gradle_heap_mb=12288
-(( kotlin_heap_mb > 8192 )) && kotlin_heap_mb=8192
-if (( mem_mb < 3500 )); then
-    echo "Warning: only ${mem_mb} MB of RAM. The build may fail; add swap or use a machine with 4 GB or more." >&2
+swap_mb="$(awk '/SwapTotal/ {print int($2 / 1024)}' /proc/meminfo)"
+total_mb=$(( mem_mb + swap_mb ))
+min_total_mb=7000
+if (( total_mb < min_total_mb )); then
+    cat >&2 <<EOF
+Only ${mem_mb} MB RAM + ${swap_mb} MB swap. Compiling the app needs about ${min_total_mb} MB in total.
+Add swap first, for example a temporary 4 GB swap file (gone after a reboot):
+
+  sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+
+Then run this script again.
+EOF
+    exit 1
 fi
+gradle_heap_mb=$(( total_mb * 60 / 100 ))
+(( gradle_heap_mb > 12288 )) && gradle_heap_mb=12288
 
 gradle_args=(
     -Pnuvio.desktopOnly=true
     -Pcompose.desktop.packaging.checkJdkVendor=false
     "-Dorg.gradle.jvmargs=-Xmx${gradle_heap_mb}m -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=1024m"
-    "-Pkotlin.daemon.jvmargs=-Xmx${kotlin_heap_mb}m"
+    -Pkotlin.compiler.execution.strategy=in-process
+    --max-workers=2
     --no-configuration-cache
 )
+
+# Stop daemons left over from earlier runs so the memory settings above apply.
+./gradlew --stop >/dev/null 2>&1 || true
+pkill -f KotlinCompileDaemon >/dev/null 2>&1 || true
 
 case "$target" in
     deb) task=:composeApp:packageReleaseDeb ;;
@@ -92,7 +107,7 @@ case "$target" in
     run) task=:composeApp:run ;;
 esac
 
-echo "Building $task for $arch with ${gradle_heap_mb} MB Gradle / ${kotlin_heap_mb} MB Kotlin heap..."
+echo "Building $task for $arch with a ${gradle_heap_mb} MB heap (${mem_mb} MB RAM + ${swap_mb} MB swap)..."
 ./gradlew "$task" "${gradle_args[@]}"
 
 case "$target" in
