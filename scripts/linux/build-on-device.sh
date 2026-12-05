@@ -22,6 +22,13 @@ fi
 
 # jpackage needs a full JDK of the same major version the release builds use.
 required_java=25
+# CMake's FindJNI (used by the native video player) needs JAVA_HOME, and does not
+# search every JDK location, e.g. /usr/lib/jvm/temurin-25-jdk-arm64. Derive it from
+# the java on PATH when it is not set.
+if [[ -z "${JAVA_HOME:-}" ]] && command -v java >/dev/null 2>&1; then
+    JAVA_HOME="$(dirname -- "$(dirname -- "$(readlink -f -- "$(command -v java)")")")"
+    export JAVA_HOME
+fi
 java_bin="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 java_major="$("$java_bin" -XshowSettings:properties -version 2>&1 \
     | awk -F'= ' '/java.specification.version/ {print $2}' || true)"
